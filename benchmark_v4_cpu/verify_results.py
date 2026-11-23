@@ -4,6 +4,7 @@ import gzip
 import hashlib
 import json
 from collections import Counter, defaultdict
+from operator import itemgetter
 from pathlib import Path
 
 import numpy as np
@@ -48,19 +49,27 @@ def evidence():
         assert all(n == cohort["roots_per_group"] for n in Counter(r["policy"] for r in roots).values())
         total = defaultdict(Counter)
         with gzip.open(source / (name + "_predictions.csv.gz"), "rt", newline="") as stream:
-            for row in csv.DictReader(stream):
-                predicted_pass = int.from_bytes(bytes.fromhex(row["pass_masks"]), "little")
-                predicted_fail = int.from_bytes(bytes.fromhex(row["fail_masks"]), "little")
-                assert not (predicted_pass & predicted_fail)
-                assert predicted_pass.bit_count() == int(row["pass_n"])
-                assert predicted_fail.bit_count() == int(row["fail_n"])
-                c = total[row["cap"], row["method"]]
-                y = row["gold"]
-                c[y] += 64
-                c[y + "_pass"] += predicted_pass.bit_count()
-                c[y + "_fail"] += predicted_fail.bit_count()
-                nbytes = int(row["written_bytes"])
-                assert row["method"] == "all_fields_unbounded" or nbytes <= int(row["cap"])
+            rows = csv.reader(stream)
+            columns = {field: i for i, field in enumerate(next(rows))}
+            fields = ("cap", "method", "gold", "pass_masks", "fail_masks", "pass_n", "fail_n", "written_bytes")
+            select = itemgetter(*(columns[field] for field in fields))
+            for row in rows:
+                if not row:
+                    continue
+                cap, method, gold, pass_hex, fail_hex, pass_n, fail_n, written = select(row)
+                pass_mask = int.from_bytes(bytes.fromhex(pass_hex), "little")
+                fail_mask = int.from_bytes(bytes.fromhex(fail_hex), "little")
+                passed = pass_mask.bit_count()
+                failed = fail_mask.bit_count()
+                assert not (pass_mask & fail_mask)
+                assert passed == int(pass_n)
+                assert failed == int(fail_n)
+                c = total[cap, method]
+                c[gold] += 64
+                c[gold + "_pass"] += passed
+                c[gold + "_fail"] += failed
+                nbytes = int(written)
+                assert method == "all_fields_unbounded" or nbytes <= int(cap)
                 c["bytes"] += nbytes
                 checked += 1
         methods = csv_rows(source / (name + "_methods.csv"))
