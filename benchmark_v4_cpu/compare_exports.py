@@ -9,21 +9,59 @@ import numpy as np
 import pandas as pd
 
 
+def matched_rows(candidate, reference):
+    """Return pass/fail histories in the same root order for a paired bootstrap."""
+    identity = ["root", "gold", "policy", "outcome", "flaw"]
+    if candidate.empty or not candidate[identity].reset_index(drop=True).equals(
+        reference[identity].reset_index(drop=True)
+    ):
+        raise ValueError("Candidate and reference histories or subgroup labels differ")
+    if candidate.duplicated(["root", "gold"]).any() or candidate[identity].replace(r"^\s*$", np.nan, regex=True).isna().any().any():
+        raise ValueError("Each root and label must identify one complete history")
+    positive = candidate.gold.eq("pass").to_numpy()
+    negative = candidate.gold.eq("fail").to_numpy()
+    strata = ["root", "policy"]
+    if not (positive | negative).all() or not positive.any() or not np.array_equal(
+        candidate.loc[positive, strata].to_numpy(), candidate.loc[negative, strata].to_numpy()
+    ):
+        raise ValueError("Each root needs one pass and one fail history in the same policy stratum")
+    return positive, negative
+
+
+def validate_counts(frame):
+    """Counts used for the paired test must agree with the 64 mask bits."""
+    fields = ["pass_masks", "fail_masks", "pass_n", "fail_n"]
+    if not set(fields).issubset(frame.columns):
+        raise ValueError("Prediction masks and counts are required")
+    for pass_hex, fail_hex, n_pass, n_fail in frame[fields].itertuples(index=False, name=None):
+        if not all(isinstance(x, str) and len(x) == 16 for x in (pass_hex, fail_hex)):
+            raise ValueError("Prediction masks must each contain 64 bits")
+        passed, failed = bytes.fromhex(pass_hex), bytes.fromhex(fail_hex)
+        if len(passed) != 8 or len(failed) != 8:
+            raise ValueError("Prediction masks must each contain 64 bits")
+        passed = int.from_bytes(passed, "little")
+        failed = int.from_bytes(failed, "little")
+        if (not all(type(n) is int for n in (n_pass, n_fail)) or passed & failed
+                or passed.bit_count() != n_pass or failed.bit_count() != n_fail):
+            raise ValueError("Counts and disjoint prediction masks must agree")
+
+
 def compare_case(data, case, ref_key, method, references, records, slices):
     for cap in (32, 64, 128):
         ref = references[str(cap)][ref_key]
         sub = data[(data.cap == cap) & (data.method == method)].sort_values(["root", "gold"])
         baseline = data[(data.cap == cap) & (data.method == ref)].sort_values(["root", "gold"])
-        if not len(sub) or not np.array_equal(sub[["root", "gold"]].values, baseline[["root", "gold"]].values):
-            raise ValueError(f"Unmatched candidate and reference rows for {case}/{cap}")
+        positive, negative = matched_rows(sub, baseline)
+        validate_counts(sub)
+        validate_counts(baseline)
         deltas = []
-        for gold, column in (("pass", "pass_n"), ("fail", "fail_n")):
-            candidate = sub[sub.gold == gold]
-            reference = baseline[baseline.gold == gold]
+        groups = sub.loc[positive, "policy"].to_numpy()
+        for gold, column, selected in (("pass", "pass_n", positive), ("fail", "fail_n", negative)):
+            candidate = sub.loc[selected]
+            reference = baseline.loc[selected]
             left, right = candidate[column].to_numpy(), reference[column].to_numpy()
             difference = (left - right) / 64
             deltas.append(difference)
-            groups = candidate.policy.to_numpy()
             for key in ("policy", "outcome", "flaw"):
                 labels = candidate[key].to_numpy()
                 for label in sorted(set(labels)):
@@ -63,7 +101,8 @@ def run(predictions: Path, lock: Path, output: Path) -> None:
         ("test_held_out_mechanisms", (("field_selection_transfer", "algorithm", "objectively_selected_schema"),)),
     )
     for source, cases in groups:
-        frame = pd.read_csv(predictions / (source + "_predictions.csv.gz"))
+        frame = pd.read_csv(predictions / (source + "_predictions.csv.gz"),
+                            dtype={"pass_masks": str, "fail_masks": str, "root": str})
         for case, ref_key, method in cases:
             compare_case(frame, case, ref_key, method, refs, rows, slices)
         del frame
