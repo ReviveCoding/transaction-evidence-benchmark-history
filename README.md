@@ -2,6 +2,10 @@
 
 This benchmark measures when an evaluator can establish that an order-processing agent followed policy despite missing records. A paired history can produce the same final order state even when consent comes on opposite sides of the write. The evaluator can pass, reject or defer each history using the evidence available to it.
 
+## Choosing a checkout
+
+This repository preserves the earlier experiment layout and its [CPU replay instructions](benchmark_v4_cpu/README.md). The [maintained benchmark](https://github.com/ReviveCoding/transaction-evidence-benchmark) includes later replay and verification changes. Use the scripts, results and `SHA256SUMS` from the same checkout when comparing an archived run.
+
 ## Results
 
 | Evaluation | Comparator | Result |

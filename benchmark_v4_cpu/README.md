@@ -1,10 +1,10 @@
-# Benchmark v4 CPU 재현 안내
+# Benchmark v4 CPU reproduction
 
-ZIP의 최상위 보고서에 주실험, 보조 진단과 미측정 항목을 기록했다. 기존 v1~v3 원본 ZIP의 SHA-256은 `6e32f33db78fd5397f9f4800cc581caf7d89f1b5bf1e2a14eca7303ecb780f5e`다. 모든 경로는 이 묶음을 푼 최상위 폴더를 기준으로 쓴다.
+The top-level report separates the primary experiment, supplementary diagnostics and unmeasured outcomes. Run commands from the extracted project root. The original v1 through v3 archive has SHA-256 `6e32f33db78fd5397f9f4800cc581caf7d89f1b5bf1e2a14eca7303ecb780f5e`.
 
-## 실행
+## Running the benchmark
 
-원 실행 환경은 Linux x86-64, Python 3.12.14, SQLite 3.53.1, Node 24.22.3이다. 전체 재실행은 공개 배포본에 접근할 수 있는 인터넷과 npm이 필요하다. Python 라이브러리를 설치한 뒤 기존 결과 검산과 거래 증거 재실험은 오프라인에서 진행할 수 있다. 아래 명령은 각각 독립적으로 사용할 수 있다.
+The reference environment used Linux x86-64, Python 3.12.14, SQLite 3.53.1 and Node 24.22.3. After installing the Python dependencies you can verify stored results and replay the transaction tests offline. A full rerun needs npm and network access to the public releases. Choose the command for the required scope.
 
 ```sh
 python -m pip install -r benchmark_v4_cpu/requirements.txt
@@ -14,40 +14,44 @@ python benchmark_v4_cpu/reproduce.py core --output ./new_core_run
 python benchmark_v4_cpu/reproduce.py all --output ./new_full_run
 ```
 
-`verify`는 저장된 이력별 마스크, 모델 응답과 공개 과제 점수를 읽어 표를 검산한다. `core`는 새 폴더에 개발·선택·확정 시험을 재생한 뒤 분할 중복, 주문별 오판 상한, 거래 장애, 반례, 다른 슬롯의 기록을 잘못 받은 상황을 검사한다. `all`은 같은 거래 실험에 더해 고정한 세 모델과 CPU 실행 배포본을 내려받고 공개 규칙, 공개 쇼핑, 소매 대화, 항공 검토 양식까지 다시 만든다. 모델 가중치의 합은 732,572,000바이트다. 각 실행에는 빈 출력 폴더를 지정한다. 확정 시험 전에 필드 선택과 비교군을 같은 새 실행에서 동결한다.
+- `verify` reconstructs the tables from stored history masks, model responses and public task scores.
+- `core` replays development, selection and confirmation in a new directory. It checks split overlap, order-level error bounds, transaction failures, counterexamples and records from incorrect slots.
+- `all` adds the three pinned models and CPU runtime, then rebuilds the public rules, shopping benchmark, retail conversations and airline review forms. The weights total 732,572,000 bytes.
 
-처음부터 기존 결정적 결과와 파일별 내용을 대조하려면 배포된 폴더에서 `python benchmark_v4_cpu/cold_core.py`를 실행한다. 임시 디렉터리에 코드와 사양만 복사해 17개 핵심 산출물의 내용을 비교하고 `results/independent_core_reproduction.json`에 근거 해시를 남긴다. gzip은 헤더의 생성 시각을 제외하기 위해 압축 해제 후 비교한다. 모델 생성 시간은 장비별로 달라질 수 있다.
+Choose an empty output directory for each new run. Freeze fields and comparators within that run before confirmation.
 
-## 근거 찾아보기
+Run `python benchmark_v4_cpu/cold_core.py` from the distribution to compare 17 deterministic outputs. It copies the code and specifications into a temporary directory and records hashes in `results/independent_core_reproduction.json`. The comparison uses decompressed gzip content to exclude header timestamps. Model generation times depend on the machine.
 
-아래 경로는 `benchmark_v4_cpu/` 아래에 있다.
+## Evidence index
 
-| 파일 또는 폴더 | 확인할 내용 |
+Paths below are relative to `benchmark_v4_cpu/`.
+
+| File or directory | Contents |
 |---|---|
-| `freeze/Benchmark_v4_Preregistration.json`, `freeze/Benchmark_v4_Followup_Experiment_Design_KO.md` | 사전 지정한 분할, 비교군, 예산, 지표와 채택 조건 |
-| `freeze/field_choices.json`, `freeze/selection_lock.json` | 필드와 비교군, 선택 결과표와 코드 해시 |
-| `results/evidence/development_all_subsets.csv` | 1,024개 필드 조합을 32/64/128 B에서 비교한 결과 |
-| `results/evidence/paired_comparisons.csv`, `slices.csv` | 구간 추정, 가족 오류율 보정, 정책·정상처리 유형별 결과 |
-| `results/evidence/*_roots.csv`, `*_predictions.csv.gz`, `*_methods.csv` | 원 주문별 정답·방법·작성량·마스크별 판정과 집계 |
-| `results/diagnostics/split_overlap.csv`, `selection_precision.csv`, `order_error_bounds.csv` | 분할 중복과 양식 빈도, 선택 자료로 사후 계산한 예상 정밀도, 주문 단위 상한 |
-| `results/diagnostics/byte_differences.csv` | 같은 상한에서 실제로 쓴 바이트 차이와 구간 |
-| `results/stress/`, `results/integrity/` | DB 재생·중복·순서·롤백, 기존 936개 반례, 성분 제거, 유한 문법과 새 주문의 배송 슬롯 혼동 |
-| `results/agents/locked_*.jsonl`, `results/agents/locked_tasks.jsonl.gz` | 동결 과제, 조건·모델별 요청·선택·질문·실행·보고·토큰·호출 시간 |
-| `results/diagnostics/agent_model_slices.csv`, `question_efficiency.json`, `public_question_check.json` | 모델별 분모, 고유 과제 단위 질문 감소와 언어 해석 재검사 |
-| `results/archived/` | 과거 모델 결정의 쓰기 차단과 보고 교정 분해 |
-| `results/public_rules/`, `results/webshop/` | 규칙 검수 예산별 탐지 수, 판정기 불일치, 쇼핑 오류 턴 순위와 저자 공개 출력 재채점 |
-| `results/retail/episodes.jsonl`, `scores_pinned_semantics.csv`, `summary_pinned_semantics.json` | 새 대화와 최종 수정 점수. 같은 폴더의 `scores.csv`, `summary.json`은 기준 호출 예외를 제외한 최초 집계 |
-| `results/retail_scope_replay/` | 이전에 보았던 어댑터 지원 과제 11개의 신규 대화를 이용한 보조 진단 |
-| `results/airline_review/` | 항공 원 대화 60개, 정책, 쓰기 시도 92개, 서로 다르게 무작위 정렬한 평가 양식 2벌 |
-| `results/runtime_and_provenance.json`, `inputs/` | 런타임, 모델·입력 해시, 데이터 버전, 출처와 라이선스 |
+| `freeze/Benchmark_v4_Preregistration.json`, `freeze/Benchmark_v4_Followup_Experiment_Design_KO.md` | Registered splits, comparators, budgets, metrics and adoption criteria |
+| `freeze/field_choices.json`, `freeze/selection_lock.json` | Fields, comparators, selection results and code hashes |
+| `results/evidence/development_all_subsets.csv` | All 1,024 field combinations at 32, 64 and 128 bytes |
+| `results/evidence/paired_comparisons.csv`, `slices.csv` | Interval estimates, familywise error correction and slices by policy and compliant action |
+| `results/evidence/*_roots.csv`, `*_predictions.csv.gz`, `*_methods.csv` | Root-order labels, methods, bytes written, decisions for each mask and aggregates |
+| `results/diagnostics/split_overlap.csv`, `selection_precision.csv`, `order_error_bounds.csv` | Split overlap, template frequencies, precision estimated after selection and order-level bounds |
+| `results/diagnostics/byte_differences.csv` | Actual byte differences and intervals at a common cap |
+| `results/stress/`, `results/integrity/` | Database replay, duplication, ordering, rollback, 936 earlier counterexamples, ablations and delivery-slot confusion |
+| `results/agents/locked_*.jsonl`, `results/agents/locked_tasks.jsonl.gz` | Frozen tasks, requests, selections, questions, actions, reports, tokens and latency by condition and model |
+| `results/diagnostics/agent_model_slices.csv`, `question_efficiency.json`, `public_question_check.json` | Model denominators, question savings by unique task and language interpretation checks |
+| `results/archived/` | Blocked writes and report corrections for historical model decisions |
+| `results/public_rules/`, `results/webshop/` | Detections per review budget, judge disagreements, shopping error rankings and rescoring |
+| `results/retail/episodes.jsonl`, `scores_pinned_semantics.csv`, `summary_pinned_semantics.json` | New conversations and corrected scores. The earlier `scores.csv` and `summary.json` excluded reference-call exceptions |
+| `results/retail_scope_replay/` | Additional conversations for 11 previously seen tasks supported by the adapter |
+| `results/airline_review/` | 60 original conversations, policy, 92 attempted writes and two independently shuffled review forms |
+| `results/runtime_and_provenance.json`, `inputs/` | Runtime, weights, input hashes, data versions, sources and licenses |
 
-이력별 예측의 `pass_masks`와 `fail_masks`는 각각 64비트 정수를 리틀엔디언 바이트 8개로 쓴 16진수다. i번째 비트가 켜지면 결측 조합 i에서 그 판정이 나왔다. 둘 다 꺼지면 보류다. i의 비트는 순서대로 주문 대상, 작업, 값, 버전·순서, 영수증, 동의 출처의 누락을 뜻한다. 집계할 때 정상과 위반을 나누고 신뢰구간에는 원 주문을 재표집한다. 세 모델의 기록에는 같은 결정적 규칙 결과가 반복 저장돼 있으므로 정당한 변경 180개, 전체 360개를 규칙 방식의 독립 분모로 사용한다.
+The `pass_masks` and `fail_masks` fields store 64-bit integers as eight little-endian bytes in hexadecimal. Bit i records the decision for missing-data combination i. If neither bit is set, the evaluator abstained. The six bits of i indicate missing order target, operation, value, version or order, receipt and consent source, respectively. Aggregate compliant and violating histories separately and resample root orders for confidence intervals. The three model logs repeat deterministic rule outputs. Count 180 legitimate changes and 360 total tasks as the independent rule denominators.
 
-## 입력 출처
+## External inputs
 
-`prepare_public.py`가 공개 테스트와 데이터를 고정 커밋에서 받고 모델 가중치와 llama.cpp 배포본의 SHA-256을 확인한다. 외부 프로젝트 원본 대화·모델·대형 데이터 전체는 해당 배포처에서 받으며, 이 ZIP에는 재현용 판본·체크섬, 결과, 필요한 평가 코드와 원 실험의 동결 묶음이 있다.
+`prepare_public.py` retrieves tests and data at pinned commits. It verifies SHA-256 for the weights and llama.cpp distribution. Obtain full conversations, models and large datasets from the respective distributors. The archive contains revisions, checksums, results, evaluation code and the frozen original bundle.
 
-- [JSON Schema Test Suite 고정 버전](https://github.com/json-schema-org/JSON-Schema-Test-Suite/tree/e2a68a15cd490750fd6b95e604e4054d7d978d1f)
-- [τ²-bench 고정 버전](https://github.com/sierra-research/tau2-bench/tree/c06b07dd7c4d4ec61ba6ff9bcdf0b15dd7ef36d4)
-- [TrajDebug와 AgentDebugBench 고정 버전](https://github.com/THU-KEG/TrajDebug/tree/5b04f98b1995ec758d9aba70940d17bb7d2d169b)
+- [JSON Schema Test Suite revision](https://github.com/json-schema-org/JSON-Schema-Test-Suite/tree/e2a68a15cd490750fd6b95e604e4054d7d978d1f)
+- [τ²-bench revision](https://github.com/sierra-research/tau2-bench/tree/c06b07dd7c4d4ec61ba6ff9bcdf0b15dd7ef36d4)
+- [TrajDebug and AgentDebugBench revision](https://github.com/THU-KEG/TrajDebug/tree/5b04f98b1995ec758d9aba70940d17bb7d2d169b)
 - [llama.cpp b12590](https://github.com/ggml-org/llama.cpp/releases/tag/b12590)
